@@ -57,7 +57,9 @@ Validation happens at parse time. A bad value fails with `MistError.invalidConfi
 
 ### Layouts
 
-Six layouts: `bsp`, `stack`, `horizontal`, `vertical`, `monocle`, and `floating`. Set the default with `layout` in the `[general]` table or per workspace with a `layout` rule.
+Seven layouts: `bsp`, `tree`, `stack`, `horizontal`, `vertical`, `monocle`, and `floating`. Set the default with `layout` in the `[general]` table or per workspace with a `layout` rule.
+
+`tree` halves the window list and alternates the split axis the same way `bsp` does, but it keeps the result as containers with weights instead of recomputing frames from the window count. Two windows land in the same place under both; from three up the geometry differs, because `bsp` divides the leftover region while `tree` gives every container an equal share. The point of the tree is what comes next: a slot that can be resized and a region that can be split without reshuffling the rest.
 
 ### Rules
 

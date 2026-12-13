@@ -64,7 +64,7 @@ monitor = 2
 #
 # name        required, unique, also the name in logs
 # bundle_ids  required, the apps to collect
-# layout      optional, one of the six layouts above; defaults to [general].layout
+# layout      optional, one of the seven layouts above; defaults to [general].layout
 # hotkey      optional; a preset hotkey cannot duplicate any other binding
 
 # Writing: editor and terminal side by side, docs on the right.
