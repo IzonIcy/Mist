@@ -53,6 +53,7 @@ public struct GeneralSettings: Equatable, Sendable {
 /// config module need not import the layout engine).
 public enum LayoutName: String, CaseIterable, Sendable {
     case bsp
+    case tree
     case horizontal
     case vertical
     case stack

@@ -9,6 +9,7 @@ import Foundation
 public func makeLayout(for name: LayoutName) -> any Layout {
     switch name {
     case .bsp: return BSPLayout()
+    case .tree: return TreeLayout()
     case .horizontal: return HorizontalLayout()
     case .vertical: return VerticalLayout()
     case .stack: return StackLayout()

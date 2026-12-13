@@ -25,6 +25,7 @@ Sources/MistCore/Accessibility/  permission trust, AX scan
 Sources/MistCore/Configuration/  TOML parser, loader, mapper
 Sources/MistCore/Hotkeys/        hotkey model, parser, conflict manager
 Sources/MistCore/IPC/            command model, unix socket server and client
+Sources/MistCore/Tree/           the container tree and its frame math
 Sources/MistCore/LayoutEngine/   BSP, stack, horizontal, vertical, monocle, floating
 Sources/MistCore/Presets/        preset model, parser, window planner
 Sources/MistCore/Rules/          rule model, conditions, actions
