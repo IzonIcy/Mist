@@ -67,7 +67,7 @@ public final class AppCoordinator {
         }
         watchConfigFile()
         logger.info("Mist booted")
-        eventBus.publish(.didFinishLaunching)
+        logger.info("Windows reconciled after launch")
     }
 
     public func shutdown() {
@@ -112,7 +112,6 @@ public final class AppCoordinator {
         } catch {
             logger.error("Hotkey conflict detected: \(String(describing: error))")
         }
-        eventBus.publish(.configurationDidChange(source: .initial))
     }
 
     /// Watches the config file so edits apply live. A parse failure keeps the
@@ -199,8 +198,6 @@ public final class AppCoordinator {
 
     private func handle(_ event: Event) {
         switch event {
-        case .didFinishLaunching:
-            logger.info("Windows reconciled after launch")
         case .accessibilityPermissionChanged(let granted):
             logger.info("Accessibility permission \(granted ? "granted" : "revoked")")
             permissionGranted = granted
@@ -211,9 +208,6 @@ public final class AppCoordinator {
                 // Permission revoked mid-run: no AX calls until it flips back.
                 windowManager.reconcile(with: [])
             }
-        case .windowsDidChange, .configurationDidChange,
-             .workspaceDidChange, .displayConfigurationDidChange, .hotkeyTriggered:
-            break
         }
     }
 
