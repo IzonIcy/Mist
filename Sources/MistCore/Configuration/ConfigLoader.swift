@@ -2,19 +2,14 @@ import Foundation
 
 /// Loads and validates Mist's configuration from a TOML file.
 ///
-/// Responsibilities, in order: read the file, delegate syntax parsing to
-/// `TOMLParser`, map the resulting tree into a `MistConfig`, and semantically
-/// validate it. Each stage throws a `MistError` that says exactly what and where
-/// so the UI / log can present a helpful message instead of a crash.
+/// Read the file, delegate syntax parsing to `TOMLParser`, map the resulting
+/// tree into a `MistConfig`, and validate it. Each stage throws a `MistError`
+/// that says what and where.
 public struct ConfigLoader {
     /// Default config filename under the user's config directory.
     public static let defaultFileName = "mist.toml"
 
-    private let fileManager: FileManager
-
-    public init(fileManager: FileManager = .default) {
-        self.fileManager = fileManager
-    }
+    public init() {}
 
     /// The default config URL: `~/Library/Application Support/Mist/mist.toml`.
     public func defaultConfigURL() -> URL? {
@@ -70,15 +65,15 @@ private struct ConfigMapper {
 
     func mapGeneral(_ raw: TOMLValue?) throws -> GeneralSettings {
         guard let raw else { return GeneralSettings() }
-        guard case let .table(t) = raw else {
+        guard case let .table(table) = raw else {
             throw MistError.invalidConfiguration("'general' must be a table")
         }
-        try rejectAnimationSettings(t)
+        try rejectAnimationSettings(table)
         return GeneralSettings(
-            gap: clampNonNegative(t.integer(forKey: "gap")),
-            outerGap: clampNonNegative(t.integer(forKey: "outer_gap")),
-            defaultLayout: try mapLayout(t.string(forKey: "layout")),
-            focusFollowsMouse: t.bool(forKey: "focus_follows_mouse") ?? false
+            gap: clampNonNegative(table.integer(forKey: "gap")),
+            outerGap: clampNonNegative(table.integer(forKey: "outer_gap")),
+            defaultLayout: try mapLayout(table.string(forKey: "layout")),
+            focusFollowsMouse: table.bool(forKey: "focus_follows_mouse") ?? false
         )
     }
 
@@ -113,10 +108,10 @@ private struct ConfigMapper {
 
     func mapHotkeys(_ raw: TOMLValue?) throws -> [HotkeyConfiguration] {
         guard let raw else { return [] }
-        guard case let .table(t) = raw else {
+        guard case let .table(table) = raw else {
             throw MistError.invalidConfiguration("'hotkeys' must be a table")
         }
-        return try HotkeyConfigurationParser(table: t).parse()
+        return try HotkeyConfigurationParser(table: table).parse()
     }
 
     func mapRules(_ raw: TOMLValue?) throws -> [Rule] {
@@ -126,10 +121,10 @@ private struct ConfigMapper {
         }
         var rules: [Rule] = []
         for item in items {
-            guard case let .table(t) = item else {
+            guard case let .table(table) = item else {
                 throw MistError.invalidConfiguration("each rule must be a table")
             }
-            rules.append(try RuleParser(table: t).parse())
+            rules.append(try RuleParser(table: table).parse())
         }
         return rules
     }
@@ -141,10 +136,10 @@ private struct ConfigMapper {
         }
         var presets: [Preset] = []
         for (index, item) in items.enumerated() {
-            guard case let .table(t) = item else {
+            guard case let .table(table) = item else {
                 throw MistError.invalidConfiguration("each preset must be a table")
             }
-            presets.append(try PresetParser(table: t, index: index, defaultLayout: defaultLayout).parse())
+            presets.append(try PresetParser(table: table, index: index, defaultLayout: defaultLayout).parse())
         }
         return presets
     }
@@ -174,8 +169,4 @@ private struct ConfigMapper {
 private func clampNonNegative(_ raw: Int64?) -> Int {
     guard let raw else { return 8 }
     return max(0, Int(raw))
-}
-
-private extension MistError {
-    static func invalid(_ message: String) -> MistError { .invalidConfiguration(message) }
 }

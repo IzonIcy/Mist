@@ -1,44 +1,20 @@
 import Foundation
 
-/// A small, correct, hand-written TOML 1.0 parser.
+/// A small TOML parser for Mist's config.
 ///
-/// Why hand-written? The charter says to prefer Apple APIs and avoid third-party
-/// dependencies, and a config file is a hostile surface for supply-chain risk.
-/// The trade-off is scope: this implements the *practical* subset Mist's config
-/// needs, correctly, rather than the entire spec. Anything unsupported is
-/// rejected with a positioned error instead of being silently mis-parsed.
-///
-/// Supported:
-///   - comments (`#`) and blank lines
-///   - bare or quoted (basic or literal) keys, and dotted keys
-///   - values: basic strings (with escapes), literal strings, integers,
-///     floats, booleans, and arrays of those scalars
-///   - `[table]` headers and `[[array-of-tables]]` headers
-///
-/// Not yet supported (rejected with a `MistError` naming the line):
-///   - multi-line (`"""`) strings, datetimes, inline tables, nested arrays
-///
-/// Known limitation (pre-existing): sub-tables of array-of-tables entries
-/// (`[[t]]` combined with `[t.u]`) attach in dictionary order at assembly
-/// time, so mixing both for the same root name may mis-nest instead of
-/// erroring. Mist's config schema doesn't use this shape.
+/// It reads the shape Mist uses: comments, `[table]` and `[[array-of-tables]]`
+/// headers, bare or dotted keys, and string, integer, float, boolean, and
+/// scalar-array values. Anything outside that shape fails with a positioned
+/// `MistError` instead of being silently mis-parsed.
 public struct TOMLParser {
     private let sourceName: String
     private var chars: [Character]
     private var index = 0
     private var line = 1
-    private var arrayDepth = 0
 
-    /// Maximum nested-array depth. Hand-written recursive descent + hostile
-    /// input means unbounded recursion is a stack overflow waiting to happen;
-    /// this turns `a = [[[[[…` into a positioned error instead of a crash.
-    private static let maxArrayDepth = 16
-
-    /// Creates a parser for `source`, labelled `sourceName` in errors.
-    ///
-    /// Normalizes UTF-8 BOM and CRLF/CR line endings up front so files saved
-    /// by Windows/cross-platform editors parse instead of failing with a
-    /// cryptic "expected end of line".
+    /// Normalizes a UTF-8 BOM and CRLF/CR line endings up front so a config
+    /// saved by a cross-platform editor parses instead of failing on the first
+    /// line.
     public init(source: String, sourceName: String) {
         self.sourceName = sourceName
         let bomStripped = source.hasPrefix("\u{feff}") ? String(source.dropFirst()) : source
@@ -52,13 +28,13 @@ public struct TOMLParser {
 
     /// Parses the source text into a document.
     ///
-    /// Keys given *before* any `[header]` land in the root table. Keys that follow
-    /// a `[header]` land in that header's table. Array-of-table headers collect
-    /// each subsequent block into a new table appended to an array value.
+    /// Keys before the first header land in the root table. Keys after a
+    /// `[header]` land in that table, and each `[[header]]` appends a new
+    /// table to an array value.
     public mutating func parse() throws -> TOMLDocument {
         var tables: [String: TOMLTable] = [:]
         var arrayTables: [String: [TOMLValue]] = [:]
-        var currentSection: String? = nil
+        var currentSection: String?
         var currentIsArray = false
         var root = TOMLTable()
 
@@ -68,32 +44,21 @@ public struct TOMLParser {
             } else if ch == "#" {
                 skipComment()
             } else if ch == "[" {
-                let (keys, isArray) = try parseHeader()
-                if keys.isEmpty {
-                    currentSection = nil
-                    currentIsArray = false
-                } else {
-                    let name = keys.joined(separator: ".")
-                    if isArray {
-                        // TOML 1.0 also forbids redefining a table as an
-                        // array-of-tables (or vice versa).
-                        guard tables[name] == nil else {
-                            throw fail("'\(name)' already defined as a table")
-                        }
-                        arrayTables[name, default: []].append(.table(TOMLTable()))
-                        currentIsArray = true
-                    } else {
-                        // TOML 1.0: redefining a table is an error, not a
-                        // reset. Silently discarding the earlier keys would
-                        // make users lose config data invisibly.
-                        guard tables[name] == nil, arrayTables[name] == nil else {
-                            throw fail("duplicate table '\(name)'")
-                        }
-                        tables[name] = TOMLTable()
-                        currentIsArray = false
+                let (name, isArray) = try parseHeader()
+                if isArray {
+                    guard tables[name] == nil else {
+                        throw fail("'\(name)' already defined as a table")
                     }
-                    currentSection = name
+                    arrayTables[name, default: []].append(.table(TOMLTable()))
+                    currentIsArray = true
+                } else {
+                    guard tables[name] == nil, arrayTables[name] == nil else {
+                        throw fail("duplicate table '\(name)'")
+                    }
+                    tables[name] = TOMLTable()
+                    currentIsArray = false
                 }
+                currentSection = name
                 try expectLineEnd()
             } else {
                 let keys = try parseDottedKey()
@@ -113,9 +78,9 @@ public struct TOMLParser {
                         list[list.count - 1] = .table(updated)
                         arrayTables[section] = list
                     } else {
-                        var t = tables[section] ?? TOMLTable()
-                        t = try setNested(into: t, keys: keys, value: value)
-                        tables[section] = t
+                        var table = tables[section] ?? TOMLTable()
+                        table = try setNested(into: table, keys: keys, value: value)
+                        tables[section] = table
                     }
                 } else {
                     root = try setNested(into: root, keys: keys, value: value)
@@ -123,12 +88,11 @@ public struct TOMLParser {
             }
         }
 
-        // Attach non-root tables into the root as dotted table values.
         for (name, table) in tables {
-            root = try attach(tableValue: .table(table), at: name, into: root)
+            root = try setNested(into: root, keys: [name], value: .table(table))
         }
         for (name, list) in arrayTables {
-            root = try attach(tableValue: .array(list), at: name, into: root)
+            root = try setNested(into: root, keys: [name], value: .array(list))
         }
 
         return TOMLDocument(root: root, sourceName: sourceName)
@@ -156,7 +120,6 @@ public struct TOMLParser {
         guard current == nil || current == "\n" else {
             throw fail("expected end of line")
         }
-        // consume the newline, if present
         if let c = current, c == "\n" { advance() }
     }
 
@@ -169,7 +132,7 @@ public struct TOMLParser {
 
     // MARK: header & keys
 
-    private mutating func parseHeader() throws -> ([String], isArray: Bool) {
+    private mutating func parseHeader() throws -> (String, isArray: Bool) {
         advance() // consume '['
         var isArray = false
         if current == "[" {
@@ -177,11 +140,11 @@ public struct TOMLParser {
             advance()
         }
         skipInlineSpace()
-        let keys = try parseDottedKey()
+        let key = try parseKey()
         skipInlineSpace()
         try expectCharacter("]")
         if isArray { try expectCharacter("]") }
-        return (keys, isArray)
+        return (key, isArray)
     }
 
     private mutating func parseDottedKey() throws -> [String] {
@@ -189,22 +152,17 @@ public struct TOMLParser {
         keys.append(try parseKey())
         while true {
             skipInlineSpace()
-            if current == "." {
-                advance()
-                skipInlineSpace()
-                keys.append(try parseKey())
-            } else {
-                break
-            }
+            guard current == "." else { break }
+            advance()
+            skipInlineSpace()
+            keys.append(try parseKey())
         }
         return keys
     }
 
     private mutating func parseKey() throws -> String {
-        if current == "\"" { return try parseBasicString() }
-        if current == "'" { advance(); return try parseLiteralString(terminator: "'") }
         var out = ""
-        while let c = current, !" \t\n.=#[]".contains(c) {
+        while let c = current, !" \t\n.=#[]\"'".contains(c) {
             out.append(c)
             advance()
         }
@@ -251,15 +209,15 @@ public struct TOMLParser {
             }
             if c == "\\" {
                 advance()
-                guard let e = current else { throw fail("unterminated escape") }
+                guard let escape = current else { throw fail("unterminated escape") }
                 advance()
-                switch e {
+                switch escape {
                 case "n": out.append("\n")
                 case "t": out.append("\t")
                 case "r": out.append("\r")
                 case "\\": out.append("\\")
                 case "\"": out.append("\"")
-                default: throw fail("invalid escape '\\\(e)'")
+                default: throw fail("invalid escape '\\\(escape)'")
                 }
             } else {
                 out.append(c)
@@ -283,11 +241,6 @@ public struct TOMLParser {
     }
 
     private mutating func parseArray() throws -> TOMLValue {
-        arrayDepth += 1
-        defer { arrayDepth -= 1 }
-        guard arrayDepth <= Self.maxArrayDepth else {
-            throw fail("arrays nested deeper than \(Self.maxArrayDepth) levels")
-        }
         advance() // consume '['
         var items: [TOMLValue] = []
         while true {
@@ -302,6 +255,7 @@ public struct TOMLParser {
                 advance()
                 skipInlineSpace()
             }
+            guard current != "[" else { throw fail("nested arrays are not supported") }
             items.append(try parseValue())
         }
     }
@@ -313,11 +267,11 @@ public struct TOMLParser {
             advance()
         }
         let normalized = token.replacingOccurrences(of: "_", with: "")
-        if let i = Int64(normalized) {
-            return .integer(i)
+        if let integer = Int64(normalized) {
+            return .integer(integer)
         }
-        if let d = Double(normalized) {
-            return .float(d)
+        if let double = Double(normalized) {
+            return .float(double)
         }
         throw fail("unrecognized value '\(token)'")
     }
@@ -325,11 +279,8 @@ public struct TOMLParser {
     // MARK: table assembly
 
     /// Sets `value` at a dotted `keys` path inside `table`, creating intermediate
-    /// tables as needed. Duplicate leaf keys are rejected with a positioned error.
-    ///
-    /// Deliberately recursive: `TOMLTable` is a value type, so mutating a nested
-    /// path means rebuilding every ancestor on the way back up. The recursion
-    /// mirrors exactly that: one key at a time, bottom-up.
+    /// tables as needed. A duplicate leaf key or a value blocking an
+    /// intermediate key is a positioned error.
     private func setNested(into table: TOMLTable, keys: [String], value: TOMLValue) throws -> TOMLTable {
         guard let first = keys.first, !keys.isEmpty else {
             throw fail("empty key path")
@@ -349,22 +300,12 @@ public struct TOMLParser {
         if let existing = copy.value(forKey: first), case let .table(t) = existing {
             child = t
         } else if copy.value(forKey: first) != nil {
-            // A non-table value blocks the intermediate key: `a = 1` before
-            // `[a.b]` is a redefinition error, not silent replacement.
             throw fail("'\(first)' already defined as a value")
         } else {
             child = TOMLTable()
         }
         copy.set(.table(try setNested(into: child, keys: rest, value: value)), forKey: first)
         return copy
-    }
-
-    /// Attaches a parsed section (`[header]` or `[[header]]`) value into `root`
-    /// under its dotted key path.
-    private func attach(tableValue: TOMLValue, at name: String, into root: TOMLTable) throws -> TOMLTable {
-        let keys = name.split(separator: ".").map(String.init)
-        guard !keys.isEmpty else { return root }
-        return try setNested(into: root, keys: keys, value: tableValue)
     }
 
     private func fail(_ message: String) -> MistError {
