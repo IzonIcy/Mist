@@ -40,7 +40,7 @@ public struct GeneralSettings: Equatable, Sendable {
 
     public init(gap: Int = 8,
                 outerGap: Int = 16,
-                defaultLayout: LayoutName = .bsp,
+                defaultLayout: LayoutName = .tree,
                 focusFollowsMouse: Bool = false) {
         self.gap = gap
         self.outerGap = outerGap

@@ -179,4 +179,51 @@ struct TilingTreeTests {
         let tree = TilingTree()
         #expect(tree.frames(in: screen).isEmpty)
     }
+
+    @Test func resizeMovesAreaBetweenNeighbours() {
+        var tree = TilingTree()
+        insert(["a"], into: &tree)
+        tree.insert(LayoutItemID("b"), nextTo: LayoutItemID("a"), orientation: .horizontal)
+        let before = tree.frames(in: screen, config: LayoutConfig(gap: 0, outerGap: 0))
+        let grew = tree.adjustWeight(LayoutItemID("a"), direction: .horizontal, points: 120, in: screen,
+                                     config: LayoutConfig(gap: 0, outerGap: 0))
+        #expect(grew)
+        let after = tree.frames(in: screen, config: LayoutConfig(gap: 0, outerGap: 0))
+        #expect(abs((after[LayoutItemID("a")]?.width ?? 0) - ((before[LayoutItemID("a")]?.width ?? 0) + 120)) < 0.001)
+        #expect(abs((after[LayoutItemID("b")]?.width ?? 0) - ((before[LayoutItemID("b")]?.width ?? 0) - 120)) < 0.001)
+    }
+
+    @Test func resizeOnTheWrongAxisIsRefused() {
+        var tree = TilingTree()
+        insert(["a"], into: &tree)
+        tree.insert(LayoutItemID("b"), nextTo: LayoutItemID("a"), orientation: .horizontal)
+        let grew = tree.adjustWeight(LayoutItemID("a"), direction: .vertical, points: 50, in: screen)
+        #expect(grew == false)
+    }
+
+    @Test func resizeCannotCollapseANeighbour() {
+        var tree = TilingTree()
+        insert(["a"], into: &tree)
+        tree.insert(LayoutItemID("b"), nextTo: LayoutItemID("a"), orientation: .horizontal)
+        let grew = tree.adjustWeight(LayoutItemID("a"), direction: .horizontal, points: 5000, in: screen)
+        #expect(grew == false)
+    }
+
+    @Test func resizeSurvivesInsideANestedContainer() {
+        var tree = TilingTree(root: .container(
+            orientation: .horizontal,
+            children: [
+                .leaf(LayoutItemID("a")),
+                .container(orientation: .vertical,
+                           children: [.leaf(LayoutItemID("b")), .leaf(LayoutItemID("c"))],
+                           weights: [1, 1])
+            ],
+            weights: [1, 1]
+        ))
+        let grew = tree.adjustWeight(LayoutItemID("b"), direction: .vertical, points: 100, in: screen,
+                                     config: LayoutConfig(gap: 0, outerGap: 0))
+        #expect(grew)
+        let frames = tree.frames(in: screen, config: LayoutConfig(gap: 0, outerGap: 0))
+        #expect((frames[LayoutItemID("b")]?.height ?? 0) > (frames[LayoutItemID("c")]?.height ?? 0))
+    }
 }

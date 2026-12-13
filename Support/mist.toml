@@ -15,7 +15,7 @@ outer_gap = 16
 
 # Default layout for a new workspace.
 # One of: bsp | horizontal | vertical | stack | monocle | floating
-layout = "bsp"
+layout = "tree"
 
 # `animate` and `animation` are rejected at load time. Mist writes each frame
 # in one accessibility call, so there is no transition to animate. A config
@@ -71,7 +71,7 @@ monitor = 2
 [[preset]]
 name = "coding"
 bundle_ids = ["com.mitchellh.ghostty", "com.apple.dt.Xcode", "com.apple.Safari"]
-layout = "bsp"
+layout = "tree"
 hotkey = "cmd+alt+1"
 
 # On a call: the call window on top, chat and notes below it.

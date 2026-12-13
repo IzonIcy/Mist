@@ -9,6 +9,10 @@ struct MistCommandTests {
         #expect(MistCommand.parse("float toggle") == .success(.toggleFloat))
         #expect(MistCommand.parse("workspace focus 2") == .success(.workspaceFocus("2")))
         #expect(MistCommand.parse("workspace move 3") == .success(.workspaceMove("3")))
+        #expect(MistCommand.parse("split") == .success(.split))
+        #expect(MistCommand.parse("resize right") == .success(.resize(.horizontal, 40)))
+        #expect(MistCommand.parse("resize left 80") == .success(.resize(.horizontal, -80)))
+        #expect(MistCommand.parse("resize down 25.5") == .success(.resize(.vertical, 25.5)))
         #expect(MistCommand.parse("query") == .success(.query))
         #expect(MistCommand.parse("reload") == .success(.reloadConfig))
     }
@@ -27,6 +31,9 @@ struct MistCommandTests {
         #expect(MistCommand.parse("") == .failure(.empty))
         #expect(MistCommand.parse("focus") == .failure(.missingArgument("focus")))
         #expect(MistCommand.parse("focus sideways") == .failure(.unknownDirection("sideways")))
+        #expect(MistCommand.parse("resize") == .failure(.missingArgument("resize")))
+        #expect(MistCommand.parse("resize right wide") == .failure(.badNumber("wide")))
+        #expect(MistCommand.parse("resize right -5") == .failure(.badNumber("-5")))
         #expect(MistCommand.parse("workspace") == .failure(.missingArgument("workspace")))
         #expect(MistCommand.parse("workspace focus") == .failure(.missingArgument("workspace focus")))
     }

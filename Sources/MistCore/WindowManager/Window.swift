@@ -91,6 +91,14 @@ public final class WindowManager {
         update(windowID) { $0.isFloating = floating }
     }
 
+    /// Records a frame the app just applied, so `query` reports where a window
+    /// actually is instead of where the last scan saw it. Parking and retiling
+    /// both move windows after the scan, and without this the model runs a
+    /// refresh behind reality.
+    public func setFrame(_ frame: CGRect, for windowID: String) {
+        update(windowID) { $0.frame = frame }
+    }
+
     // MARK: helpers
 
     /// Caller must hold `lock`. Windows in stored order.

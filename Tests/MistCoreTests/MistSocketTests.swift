@@ -54,7 +54,8 @@ struct MistSocketTests {
     @Test func stateEncodesAsOneLine() throws {
         let state = MistState(
             activeWorkspace: "1",
-            windows: [MistWindowState(id: "w1", app: "Safari", title: "Docs", floating: false, workspace: "1")],
+            windows: [MistWindowState(id: "w1", app: "Safari", title: "Docs", floating: false, workspace: "1",
+                                      frame: MistRect(x: 0, y: 0, width: 100, height: 200))],
             workspaces: [MistWorkspaceState(id: "1", active: true, layout: "bsp", windows: 1)]
         )
         let text = MistResponse(ok: true, message: "state", state: state).encoded()
