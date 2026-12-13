@@ -28,18 +28,28 @@ fi
 echo "==> Building MistCore + Mist ($CONFIG)"
 swift build -c "$CONFIG"
 
+echo "==> Building the mist command ($CONFIG)"
+swift build -c "$CONFIG" --product mist-cli
+
 BIN=".build/$CONFIG/Mist"
 if [[ ! -x "$BIN" ]]; then
     echo "error: expected binary at $BIN" >&2
     exit 1
 fi
 
+CLI=".build/$CONFIG/mist-cli"
+if [[ ! -x "$CLI" ]]; then
+    echo "error: expected binary at $CLI" >&2
+    exit 1
+fi
+
 APP="$ROOT/build/Mist.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ROOT/build/bin"
 
 cp "$BIN" "$APP/Contents/MacOS/Mist"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
+cp "$CLI" "$ROOT/build/bin/mist"
 
 # Sign (ad-hoc if no identity is configured).
 IDENTITY="${MIST_SIGNING_IDENTITY:-}"
@@ -53,3 +63,4 @@ fi
 
 echo "==> Built $APP"
 echo "    Install: cp -R '$APP' /Applications/"
+echo "    Command: cp '$ROOT/build/bin/mist' /usr/local/bin/mist"

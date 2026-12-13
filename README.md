@@ -20,7 +20,24 @@ The `layout` rule selects the tiling layout. `workspace_1` through `workspace_9`
 
 Presets work. One hotkey focuses and tiles the windows of a named set of apps and logs the bundle ids that had no window. [Presets](#presets) has the config shape and two examples.
 
+The command line works. `mist` sends one command to the running app over a unix socket and prints the reply, which is how a shell script or skhd can drive Mist without a hotkey. [Command line](#command-line) lists the verbs.
+
 Runtime needs Accessibility and Input Monitoring grants. The logic in `MistCore` is unit-verified without either.
+
+## Command line
+
+The app listens on `~/Library/Application Support/Mist/mist.sock`. `./Scripts/build-app.sh` builds the CLI into `build/bin/mist`; copy it somewhere on your `PATH`.
+
+```sh
+mist focus left|right|up|down   # move focus to the neighbour in that direction
+mist float toggle               # float or unfloat the focused window
+mist workspace focus <id>       # switch workspace, tiling what it holds
+mist workspace move <id>        # move the focused window to that workspace
+mist query                      # print windows and workspaces as JSON
+mist reload                     # re-read the config file
+```
+
+Every reply is one JSON object, so `mist query | jq` works. The exit code is 0 when the app answered `ok`, 1 when it refused (no neighbour to focus, no focused window), and 2 for a bad invocation. `MIST_SOCKET` overrides the socket path, which is what the tests use.
 
 ## What it does not do yet
 
