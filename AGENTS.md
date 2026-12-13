@@ -6,6 +6,7 @@ A tiling window manager for macOS. Swift, SwiftPM, no third-party dependencies.
 
 - `MistCore` holds all logic and imports no AppKit. Config parsing, layout, the engine, and the event bus live here, which makes them testable headlessly.
 - `Mist` is the menu-bar app. It owns the accessibility connection and applies the layout to real windows.
+- `MistCLI` is the `mist` command, a thin client over the app's unix socket. Its product is named `mist-cli` because a product literally named `mist` collides with `Mist` on a case-insensitive filesystem.
 
 Keep new logic in `MistCore`. If it needs AppKit to run, it belongs in the app target.
 
@@ -23,11 +24,13 @@ swift test                  # needs a full Xcode install, not just Command Line 
 Sources/MistCore/Accessibility/  permission trust, AX scan
 Sources/MistCore/Configuration/  TOML parser, loader, mapper
 Sources/MistCore/Hotkeys/        hotkey model, parser, conflict manager
+Sources/MistCore/IPC/            command model, unix socket server and client
 Sources/MistCore/LayoutEngine/   BSP, stack, horizontal, vertical, monocle, floating
 Sources/MistCore/Presets/        preset model, parser, window planner
 Sources/MistCore/Rules/          rule model, conditions, actions
 Sources/MistCore/Workspaces/     workspace model, layout sharing
 Sources/Mist/                    app target
+Sources/MistCLI/                 the mist command
 Tests/MistCoreTests/
 Support/mist.toml                commented example config
 ```

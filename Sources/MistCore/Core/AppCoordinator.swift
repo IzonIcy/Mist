@@ -38,6 +38,7 @@ public final class AppCoordinator {
     private var lastMouseFocusAt: ContinuousClock.Instant?
     private var lastMouseFocusedWindowID: String?
     private var configWatcher: DispatchSourceFileSystemObject?
+    private var ipcServer: MistSocketServer?
 
     public init(eventBus: EventPublishing,
                 logger: Logger = .shared,
@@ -66,17 +67,34 @@ public final class AppCoordinator {
             trust.requestPermission()
         }
         watchConfigFile()
+        startIPC()
         logger.info("Mist booted")
         logger.info("Windows reconciled after launch")
     }
 
     public func shutdown() {
         accessibilityMonitor?.stop()
+        ipcServer?.stop()
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
             CFMachPortInvalidate(eventTap)
         }
         configWatcher?.cancel()
+    }
+
+    // MARK: command socket
+
+    /// Starts the unix socket the `mist` CLI talks to. A failure here is
+    /// logged, never fatal: the app still tiles and binds hotkeys without it.
+    private func startIPC() {
+        let router = MistCommandRouter(handler: self)
+        let server = MistSocketServer(logger: logger) { router.route($0) }
+        do {
+            try server.start()
+            ipcServer = server
+        } catch {
+            logger.error("Command socket did not start", error: error)
+        }
     }
 
     // MARK: configuration
@@ -466,22 +484,125 @@ public final class AppCoordinator {
     }
 
     private func focusDirectional(_ direction: FocusDirection) {
+        if !focusNeighbor(direction) {
+            logger.debug("No window to focus \(String(describing: direction))")
+        }
+    }
+
+    private func focusNeighbor(_ direction: FocusDirection) -> Bool {
         let windows = windowManager.windows
         guard let target = WindowNavigation.nextWindow(from: focusedWindowID(), in: windows, direction: direction) else {
-            logger.debug("No window to focus \(String(describing: direction))")
-            return
+            return false
         }
         windowControl.focus(windowID: target.id)
+        return true
     }
 
     private func toggleFloatFocused() {
+        _ = toggleFloatingWindow()
+    }
+
+    private func toggleFloatingWindow() -> Bool {
         guard let id = focusedWindowID() ?? lastMouseFocusedWindowID else {
             logger.debug("toggle_float: no focused window")
-            return
+            return false
         }
         let windows = windowManager.windows
-        guard let current = windows.first(where: { $0.id == id }) else { return }
+        guard let current = windows.first(where: { $0.id == id }) else { return false }
         windowManager.setFloating(!current.isFloating, for: id)
         retile(windows: windowManager.windows)
+        return true
+    }
+}
+
+// MARK: - command socket
+
+extension AppCoordinator: MistCommandHandling {
+    /// Runs one parsed command on the main thread, where every piece of state it
+    /// touches lives. The socket reads on a background queue, so the hop is
+    /// explicit rather than assumed.
+    public func handle(_ command: MistCommand) -> MistResponse {
+        if Thread.isMainThread {
+            return run(command)
+        }
+        // The coordinator is not Sendable, and every caller of this method hops
+        // here through the box below, which is what makes the main-thread sync
+        // safe rather than hopeful.
+        let box = MainThreadBox(self)
+        return DispatchQueue.main.sync { box.coordinator.run(command) }
+    }
+
+    private func run(_ command: MistCommand) -> MistResponse {
+        switch command {
+        case .focus(let direction):
+            let moved = focusNeighbor(direction)
+            return MistResponse(ok: moved,
+                                message: moved ? "focused \(direction)" : "no window to focus \(direction)")
+        case .toggleFloat:
+            let changed = toggleFloatingWindow()
+            return MistResponse(ok: changed,
+                                message: changed ? "toggled float" : "no focused window to toggle")
+        case .workspaceFocus(let id):
+            switchWorkspace(id)
+            return MistResponse(ok: true, message: "workspace \(id)", state: commandState())
+        case .workspaceMove(let id):
+            guard let windowID = focusedWindowID() ?? lastMouseFocusedWindowID else {
+                return .failure("no focused window to move")
+            }
+            if workspaceManager.workspace(id: id) == nil {
+                workspaceManager.add(Workspace(id: id, name: id))
+            }
+            workspaceManager.move(windowID: windowID, to: id)
+            refreshWindows()
+            return MistResponse(ok: true, message: "moved \(windowID) to \(id)", state: commandState())
+        case .query:
+            return MistResponse(ok: true, message: "state", state: commandState())
+        case .reloadConfig:
+            loadConfiguration()
+            refreshWindows()
+            return MistResponse(ok: true, message: "config reloaded")
+        }
+    }
+
+    /// The snapshot `mist query` prints, in id order so two runs on the same
+    /// desktop produce the same text.
+    private func commandState() -> MistState {
+        let workspaces = workspaceManager.workspaces.sorted { $0.id < $1.id }
+        let active = workspaceManager.activeWorkspaceID
+        var assignment: [String: String] = [:]
+        for workspace in workspaces {
+            for windowID in workspace.windowIDs {
+                assignment[windowID] = workspace.id
+            }
+        }
+        let windows = windowManager.windows
+            .sorted { $0.id < $1.id }
+            .map {
+                MistWindowState(id: $0.id,
+                                app: $0.appName,
+                                title: $0.title,
+                                floating: $0.isFloating,
+                                workspace: assignment[$0.id])
+            }
+        let workspaceStates = workspaces.map {
+            MistWorkspaceState(id: $0.id,
+                               active: $0.id == active,
+                               layout: $0.layout.rawValue,
+                               windows: $0.windowIDs.count)
+        }
+        return MistState(activeWorkspace: active, windows: windows, workspaces: workspaceStates)
+    }
+}
+
+/// Carries the coordinator across the hop to the main queue.
+///
+/// The coordinator owns AX handles and mutable window state, so it is not
+/// `Sendable`. This box is only ever constructed on the IPC queue and read
+/// inside `DispatchQueue.main.sync`, which is the handoff, not a shared channel.
+private final class MainThreadBox: @unchecked Sendable {
+    let coordinator: AppCoordinator
+
+    init(_ coordinator: AppCoordinator) {
+        self.coordinator = coordinator
     }
 }
