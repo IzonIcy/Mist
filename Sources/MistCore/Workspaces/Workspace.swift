@@ -27,13 +27,8 @@ public struct Workspace: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Notifies a listener when the active workspace changes.
-public protocol WorkspaceObserving: AnyObject {
-    func activeWorkspaceDidChange(_ id: String)
-}
-
-/// Owns the set of workspaces and carries out the charter's workspace
-/// operations: move windows, switch, remember layouts, and bind to displays.
+/// Owns the set of workspaces and carries out the workspace operations: move
+/// windows, switch, remember layouts, and bind to displays.
 public final class WorkspaceManager {
     /// Remembers each workspace's layout across switches (that's the point of a
     /// workspace: your layout comes back).
@@ -41,7 +36,6 @@ public final class WorkspaceManager {
     /// The active workspace id.
     public private(set) var activeWorkspaceID: String?
     private let lock = NSLock()
-    private var observers: [WorkspaceObserving] = []
 
     public init(initial: [Workspace] = []) {
         // `uniquingKeysWith` rather than `uniqueKeysWithValues`, which traps on a
@@ -82,15 +76,11 @@ public final class WorkspaceManager {
         lock.unlock()
     }
 
-    /// Switches the active workspace and notifies observers.
+    /// Switches the active workspace.
     public func switchTo(_ workspaceID: String) {
         lock.lock()
         activeWorkspaceID = workspaceID
-        let snapshot = observers
         lock.unlock()
-        for observer in snapshot {
-            observer.activeWorkspaceDidChange(workspaceID)
-        }
     }
 
     /// Whether `windowID` should be tiled in the current workspace.
@@ -113,15 +103,5 @@ public final class WorkspaceManager {
         lock.lock()
         defer { lock.unlock() }
         return store[id]
-    }
-
-    public func addObserver(_ observer: WorkspaceObserving) {
-        lock.lock()
-        observers.append(observer)
-        let active = activeWorkspaceID
-        lock.unlock()
-        if let active {
-            observer.activeWorkspaceDidChange(active)
-        }
     }
 }

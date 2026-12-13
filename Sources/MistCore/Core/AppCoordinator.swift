@@ -66,7 +66,6 @@ public final class AppCoordinator {
             trust.requestPermission()
         }
         watchConfigFile()
-        wireFocusSeam()
         logger.info("Mist booted")
         eventBus.publish(.didFinishLaunching)
     }
@@ -157,13 +156,6 @@ public final class AppCoordinator {
         accessibilityMonitor = monitor
         monitor.start()
         permissionGranted = monitor.isGranted
-    }
-
-    private func wireFocusSeam() {
-        // Bookkeeping-side focus forwards to the real AX focus.
-        windowManager.focusHandler = { [weak self] windowID in
-            self?.windowControl.focus(windowID: windowID)
-        }
     }
 
     // MARK: focus-follows-mouse seam
