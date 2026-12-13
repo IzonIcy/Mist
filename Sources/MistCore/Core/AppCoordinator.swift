@@ -87,7 +87,7 @@ public final class AppCoordinator {
             if let url = configLoader.defaultConfigURL() {
                 config = try configLoader.load(from: url)
             } else {
-                config = .default
+                config = MistConfig()
             }
             apply(config)
         } catch {
@@ -97,7 +97,7 @@ public final class AppCoordinator {
             logger.error("Failed to load config: \(String(describing: error))")
             if !hasAppliedConfig {
                 logger.error("No previous config available, using defaults")
-                apply(.default)
+                apply(MistConfig())
             }
         }
     }
@@ -136,17 +136,13 @@ public final class AppCoordinator {
             source.setEventHandler { [weak self] in
                 self?.loadConfiguration()
                 self?.refreshWindows()
-                self?.armConfigWatcher()
+                self?.watchConfigFile()
             }
             source.setCancelHandler { close(fd) }
             source.resume()
             self.configWatcher = source
         }
         armWatcher()
-    }
-
-    fileprivate func armConfigWatcher() {
-        watchConfigFile()
     }
 
     // MARK: accessibility
@@ -494,9 +490,4 @@ public final class AppCoordinator {
         windowManager.setFloating(!current.isFloating, for: id)
         retile(windows: windowManager.windows)
     }
-}
-
-private extension MistConfig {
-    /// Sensible built-in defaults used when no config file is present.
-    static let `default` = MistConfig()
 }
