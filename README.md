@@ -16,7 +16,7 @@ This section is the source of truth for what is wired.
 
 Scan, reconcile, tile, and apply work against real windows. The `float` rule action applies, and the `focus_left`, `focus_right`, `focus_up`, `focus_down`, and `toggle_float` hotkeys are wired through a CGEventTap. Config hot-reloads live.
 
-The `layout` rule selects the tiling layout. `workspace_1` through `workspace_9` switch workspaces: windows in the target workspace are restored and tiled, windows in other workspaces are minimized, and windows that no workspace claims stay visible everywhere.
+The `layout` rule selects the tiling layout. `workspace_1` through `workspace_9` switch workspaces: windows in the target workspace are tiled, windows in other workspaces are moved past the bottom edge of the display rather than minimized so they come back with one frame set, and windows that no workspace claims stay visible everywhere. Exactly one workspace is always active, starting at `1`.
 
 Presets work. One hotkey focuses and tiles the windows of a named set of apps and logs the bundle ids that had no window. [Presets](#presets) has the config shape and two examples.
 
@@ -30,10 +30,12 @@ The app listens on `~/Library/Application Support/Mist/mist.sock`. `./Scripts/bu
 
 ```sh
 mist focus left|right|up|down   # move focus to the neighbour in that direction
+mist split                      # flip the focused window's container to the other axis
+mist resize left|right|up|down [points]  # grow or shrink that slot, default 40
 mist float toggle               # float or unfloat the focused window
 mist workspace focus <id>       # switch workspace, tiling what it holds
 mist workspace move <id>        # move the focused window to that workspace
-mist query                      # print windows and workspaces as JSON
+mist query                      # print windows, their frames and workspaces as JSON
 mist reload                     # re-read the config file
 ```
 
@@ -57,7 +59,7 @@ Validation happens at parse time. A bad value fails with `MistError.invalidConfi
 
 ### Layouts
 
-Seven layouts: `bsp`, `tree`, `stack`, `horizontal`, `vertical`, `monocle`, and `floating`. Set the default with `layout` in the `[general]` table or per workspace with a `layout` rule.
+Seven layouts: `bsp`, `tree`, `stack`, `horizontal`, `vertical`, `monocle`, and `floating`. `tree` is the default, and `layout` in the `[general]` table or on a `layout` rule picks another.
 
 `tree` halves the window list and alternates the split axis the same way `bsp` does, but it keeps the result as containers with weights instead of recomputing frames from the window count. Two windows land in the same place under both; from three up the geometry differs, because `bsp` divides the leftover region while `tree` gives every container an equal share. The point of the tree is what comes next: a slot that can be resized and a region that can be split without reshuffling the rest.
 

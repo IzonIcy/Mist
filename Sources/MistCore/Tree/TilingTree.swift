@@ -156,6 +156,69 @@ public struct TilingTree: Equatable, Sendable {
         return frames
     }
 
+    /// Grows or shrinks the slot holding `id` by `points` along `direction`,
+    /// taking the difference from its neighbour.
+    ///
+    /// Only the immediate container can be resized, and only along the axis it
+    /// splits on: a window in the top half of a vertical container cannot be
+    /// widened, because no neighbour sits beside it.
+    @discardableResult
+    public mutating func adjustWeight(_ id: LayoutItemID,
+                                      direction: TreeOrientation,
+                                      points: CGFloat,
+                                      in rect: CGRect,
+                                      config: LayoutConfig = LayoutConfig()) -> Bool {
+        guard let root else { return false }
+        var changed = false
+        let half = config.gap / 2
+        let usable = rect.insetBy(dx: config.outerGap - half, dy: config.outerGap - half)
+        self.root = Self.adjusting(root, target: id, direction: direction, points: points, rect: usable, changed: &changed)
+        return changed
+    }
+
+    private static func adjusting(_ node: TilingNode,
+                                  target: LayoutItemID,
+                                  direction: TreeOrientation,
+                                  points: CGFloat,
+                                  rect: CGRect,
+                                  changed: inout Bool) -> TilingNode {
+        guard case .container(let orientation, let children, let weights) = node else { return node }
+        guard let index = children.firstIndex(where: { leaves(of: $0).contains(target) }) else { return node }
+
+        if case .leaf(let leaf) = children[index], leaf == target {
+            guard orientation == direction, abs(points) > 0.5 else { return node }
+            let length = orientation == .horizontal ? rect.width : rect.height
+            guard length > 1 else { return node }
+            let current = weightsOrEqual(weights, children.count)
+            let total = current.reduce(0, +)
+            let neighbour = index + 1 < children.count ? index + 1 : index - 1
+            guard neighbour >= 0 else { return node }
+
+            // Move area from one child to the other without changing the sum, so
+            // their siblings keep the room they had.
+            let delta = Double(points / length) * total
+            var updated = current
+            updated[index] += delta
+            updated[neighbour] -= delta
+            let floor = 0.05
+            if updated[index] < floor || updated[neighbour] < floor { return node }
+            changed = true
+            return .container(orientation: orientation, children: children, weights: updated)
+        }
+
+        let sizes = distribute(rect, orientation: orientation, weights: weights, count: children.count)
+        guard index < sizes.count else { return node }
+        var updated = children
+        updated[index] = adjusting(children[index],
+                                   target: target,
+                                   direction: direction,
+                                   points: points,
+                                   rect: sizes[index],
+                                   changed: &changed)
+        guard changed else { return node }
+        return .container(orientation: orientation, children: updated, weights: weightsOrEqual(weights, updated.count))
+    }
+
     // MARK: tree surgery
 
     private static func leaves(of node: TilingNode) -> [LayoutItemID] {

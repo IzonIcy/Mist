@@ -6,6 +6,8 @@ import Foundation
 /// pure so a bad command is rejected before anything touches a window.
 public enum MistCommand: Equatable, Sendable {
     case focus(FocusDirection)
+    case split
+    case resize(TreeOrientation, CGFloat)
     case toggleFloat
     case workspaceFocus(String)
     case workspaceMove(String)
@@ -19,6 +21,7 @@ public enum MistCommandError: Error, Equatable, Sendable {
     case missingArgument(String)
     case unknownDirection(String)
     case unknownWorkspaceOperation(String)
+    case badNumber(String)
 
     public var message: String {
         switch self {
@@ -32,6 +35,8 @@ public enum MistCommandError: Error, Equatable, Sendable {
             return "unknown direction '\(direction)'"
         case .unknownWorkspaceOperation(let operation):
             return "unknown workspace operation '\(operation)'"
+        case .badNumber(let value):
+            return "'\(value)' is not a positive number of points"
         }
     }
 }
@@ -58,6 +63,23 @@ extension MistCommand {
                 return .failure(.unknownDirection(words[1]))
             }
             return .success(.focus(direction))
+        case "split":
+            return .success(.split)
+        case "resize":
+            guard words.count > 1 else { return .failure(.missingArgument("resize")) }
+            guard let direction = FocusDirection(word: words[1]) else {
+                return .failure(.unknownDirection(words[1]))
+            }
+            let points: CGFloat
+            if words.count > 2 {
+                guard let parsed = Double(words[2]), parsed > 0 else {
+                    return .failure(.badNumber(words[2]))
+                }
+                points = CGFloat(parsed)
+            } else {
+                points = 40
+            }
+            return .success(.resize(direction.orientation, direction.grows ? points : -points))
         case "float":
             guard words.count > 1 else { return .failure(.missingArgument("float")) }
             guard words[1] == "toggle" else { return .failure(.unknownVerb("float \(words[1])")) }
@@ -82,6 +104,15 @@ extension MistCommand {
 }
 
 extension FocusDirection {
+    /// Which axis a resize moves along, and whether it grows or shrinks.
+    var orientation: TreeOrientation {
+        self == .left || self == .right ? .horizontal : .vertical
+    }
+
+    var grows: Bool {
+        self == .right || self == .down
+    }
+
     init?(word: String) {
         switch word {
         case "left": self = .left

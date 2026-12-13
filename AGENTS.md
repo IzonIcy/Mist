@@ -38,7 +38,7 @@ Support/mist.toml                commented example config
 
 ## Known limitations
 
-The README status block is the source of truth for what is wired. As of November 2026, the `layout` rule selects the tiling layout, `workspace_1` through `workspace_9` switch workspaces by minimizing windows outside the target, and presets tile and raise a named set of apps. `monitor` still does not move the real window. `always_on_top`, `animate`, and `animation` are rejected at parse time, not applied. Do not describe any of those as working.
+The README status block is the source of truth for what is wired. As of December 2026, `tree` is the default layout, `workspace_1` through `workspace_9` switch workspaces by moving windows outside the target past the bottom edge of the display, the `mist` command drives focus, split, resize, float, workspace and query over a unix socket, and presets tile and raise a named set of apps. `monitor` still does not move the real window. `always_on_top`, `animate`, and `animation` are rejected at parse time, not applied. Do not describe any of those as working.
 
 ## Conventions
 

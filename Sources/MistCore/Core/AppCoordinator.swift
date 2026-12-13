@@ -39,6 +39,10 @@ public final class AppCoordinator {
     private var lastMouseFocusedWindowID: String?
     private var configWatcher: DispatchSourceFileSystemObject?
     private var ipcServer: MistSocketServer?
+    /// The live arrangement. Only used when the active layout is `.tree`, but
+    /// kept in sync either way so switching layouts does not start from empty.
+    private var tilingTree = TilingTree()
+    private var focusedTreeID: LayoutItemID?
 
     public init(eventBus: EventPublishing,
                 logger: Logger = .shared,
@@ -58,6 +62,7 @@ public final class AppCoordinator {
     /// and wire events.
     public func bootstrap() {
         loadConfiguration()
+        ensureActiveWorkspace()
         monitorAccessibility()
         wireEvents()
         if permissionGranted {
@@ -95,6 +100,18 @@ public final class AppCoordinator {
         } catch {
             logger.error("Command socket did not start", error: error)
         }
+    }
+
+    /// Workspaces are the app's spine once they exist, so exactly one is always
+    /// active. Without this a moved window is still "visible" because nothing is
+    /// active, and switching workspaces would do nothing at all.
+    private func ensureActiveWorkspace() {
+        guard workspaceManager.activeWorkspaceID == nil else { return }
+        let id = "1"
+        if workspaceManager.workspace(id: id) == nil {
+            workspaceManager.add(Workspace(id: id, name: id))
+        }
+        workspaceManager.switchTo(id)
     }
 
     // MARK: configuration
@@ -240,6 +257,7 @@ public final class AppCoordinator {
             var windows = try discovery.scanWindows()
             applyRules(to: &windows)
             windowManager.reconcile(with: windows)
+            syncTree(with: windows)
             applyWorkspaceVisibility(to: windows)
             retile(windows: windows)
         } catch {
@@ -304,9 +322,54 @@ public final class AppCoordinator {
         }
     }
 
+    /// Brings the tree in line with the windows the scan found: forget the ones
+    /// that closed, add the new ones beside the focused window, and adopt the
+    /// system's focused window when it is one of ours.
+    private func syncTree(with windows: [Window]) {
+        let present = Set(windows.map { LayoutItemID($0.id) })
+        for id in tilingTree.leafIDs where !present.contains(id) {
+            tilingTree.remove(id)
+            if focusedTreeID == id { focusedTreeID = nil }
+        }
+        for window in windows {
+            let id = LayoutItemID(window.id)
+            guard !tilingTree.contains(id) else { continue }
+            tilingTree.insert(id, nextTo: focusedTreeID, orientation: .horizontal)
+            if focusedTreeID == nil { focusedTreeID = id }
+        }
+        if let focused = focusedWindowID().map(LayoutItemID.init), present.contains(focused) {
+            focusedTreeID = focused
+        }
+        if let focusedTreeID, !tilingTree.contains(focusedTreeID) {
+            self.focusedTreeID = tilingTree.leafIDs.first
+        }
+    }
+
+    private var activeTreeID: LayoutItemID? {
+        if let focusedTreeID, tilingTree.contains(focusedTreeID) { return focusedTreeID }
+        return focusedWindowID().map(LayoutItemID.init)
+    }
+
+    /// The display rect the tree lays out into.
+    private var treeFrame: CGRect? {
+        displayFrames.displayFrame
+    }
+
     private func retile(windows: [Window]) {
         guard let display = displayFrames.displayFrame else {
             logger.info("No display to tile onto yet")
+            return
+        }
+        let visible = windows.filter { workspaceManager.windowIsVisible($0.id) }
+        let layoutName = activeLayout ?? currentConfig.general.defaultLayout
+        if layoutName == .tree {
+            let frames = tilingTree.frames(in: display, config: layoutConfig)
+                .filter { frame in visible.contains(where: { LayoutItemID($0.id) == frame.key }) }
+            var plan: WindowPlan = [:]
+            for (id, frame) in frames { plan[id.rawValue] = frame }
+            windowControl.apply(plan)
+            for (id, frame) in frames { windowManager.setFrame(frame, for: id.rawValue) }
+            logger.debug("Applied \(plan.count) tree frames on \(windows.count) windows")
             return
         }
         let tiler = WindowTiler(
@@ -316,9 +379,9 @@ public final class AppCoordinator {
         )
         // Windows assigned to another workspace keep their current frame and
         // stop being re-tiled here.
-        let visible = windows.filter { workspaceManager.windowIsVisible($0.id) }
         let plan = tiler.plan(for: visible)
         windowControl.apply(plan)
+        for (id, frame) in plan { windowManager.setFrame(frame, for: id) }
         logger.debug("Applied \(plan.count) frames on \(windows.count) windows")
     }
 
@@ -457,12 +520,25 @@ public final class AppCoordinator {
         refreshWindows()
     }
 
-    /// Minimizes windows that belong to a workspace other than the active one
-    /// and restores the ones that belong to it. Windows no workspace claims
-    /// stay visible everywhere, so a config without workspace rules is unchanged.
+    /// Moves windows that belong to a workspace other than the active one past
+    /// the bottom edge, and restores the ones that belong to it. Windows no
+    /// workspace claims stay visible everywhere, so a config without workspace
+    /// rules is unchanged.
+    ///
+    /// Parking replaced minimizing because a minimized window has to be animated
+    /// back and can lose the frame it had, while a parked one keeps its size and
+    /// comes back with a single frame set.
     private func applyWorkspaceVisibility(to windows: [Window]) {
+        guard let display = displayFrames.displayFrame else { return }
         for window in windows {
-            windowControl.setHidden(!workspaceManager.windowIsVisible(window.id), windowID: window.id)
+            if workspaceManager.windowIsVisible(window.id) {
+                windowControl.setHidden(false, windowID: window.id)
+                continue
+            }
+            let parked = WindowParking.frame(for: window.frame, on: display)
+            if WindowParking.isParked(window.frame, on: display) { continue }
+            windowControl.apply([window.id: parked])
+            windowManager.setFrame(parked, for: window.id)
         }
     }
 
@@ -495,6 +571,7 @@ public final class AppCoordinator {
             return false
         }
         windowControl.focus(windowID: target.id)
+        focusedTreeID = LayoutItemID(target.id)
         return true
     }
 
@@ -503,7 +580,7 @@ public final class AppCoordinator {
     }
 
     private func toggleFloatingWindow() -> Bool {
-        guard let id = focusedWindowID() ?? lastMouseFocusedWindowID else {
+        guard let id = focusedWindowID() ?? lastMouseFocusedWindowID ?? focusedTreeID?.rawValue else {
             logger.debug("toggle_float: no focused window")
             return false
         }
@@ -538,6 +615,24 @@ extension AppCoordinator: MistCommandHandling {
             let moved = focusNeighbor(direction)
             return MistResponse(ok: moved,
                                 message: moved ? "focused \(direction)" : "no window to focus \(direction)")
+        case .split:
+            guard let id = activeTreeID else {
+                return .failure("no focused window to split")
+            }
+            tilingTree.split(id)
+            retile(windows: windowManager.windows)
+            return MistResponse(ok: true, message: "split \(id.rawValue)")
+
+        case .resize(let direction, let points):
+            guard let id = activeTreeID, let frame = treeFrame else {
+                return .failure("no focused window to resize")
+            }
+            guard tilingTree.adjustWeight(id, direction: direction, points: points, in: frame, config: layoutConfig) else {
+                return .failure("nothing to resize \(direction.rawValue) beside \(id.rawValue)")
+            }
+            retile(windows: windowManager.windows)
+            return MistResponse(ok: true, message: "resized \(id.rawValue) \(direction.rawValue) by \(Int(points))")
+
         case .toggleFloat:
             let changed = toggleFloatingWindow()
             return MistResponse(ok: changed,
@@ -546,9 +641,10 @@ extension AppCoordinator: MistCommandHandling {
             switchWorkspace(id)
             return MistResponse(ok: true, message: "workspace \(id)", state: commandState())
         case .workspaceMove(let id):
-            guard let windowID = focusedWindowID() ?? lastMouseFocusedWindowID else {
+            guard let target = activeTreeID else {
                 return .failure("no focused window to move")
             }
+            let windowID = target.rawValue
             if workspaceManager.workspace(id: id) == nil {
                 workspaceManager.add(Workspace(id: id, name: id))
             }
@@ -582,7 +678,11 @@ extension AppCoordinator: MistCommandHandling {
                                 app: $0.appName,
                                 title: $0.title,
                                 floating: $0.isFloating,
-                                workspace: assignment[$0.id])
+                                workspace: assignment[$0.id],
+                                frame: MistRect(x: $0.frame.minX,
+                                                y: $0.frame.minY,
+                                                width: $0.frame.width,
+                                                height: $0.frame.height))
             }
         let workspaceStates = workspaces.map {
             MistWorkspaceState(id: $0.id,

@@ -52,13 +52,30 @@ public struct MistWindowState: Encodable, Equatable, Sendable {
     public var title: String
     public var floating: Bool
     public var workspace: String?
+    public var frame: MistRect
 
-    public init(id: String, app: String, title: String, floating: Bool, workspace: String?) {
+    public init(id: String, app: String, title: String, floating: Bool, workspace: String?, frame: MistRect) {
         self.id = id
         self.app = app
         self.title = title
         self.floating = floating
         self.workspace = workspace
+        self.frame = frame
+    }
+}
+
+/// A window frame as the window server reports it, in top-left origin points.
+public struct MistRect: Encodable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
     }
 }
 

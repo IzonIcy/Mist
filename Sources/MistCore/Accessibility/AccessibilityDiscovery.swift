@@ -120,6 +120,14 @@ public final class AccessibilityWindowDiscovery: @unchecked Sendable, WindowElem
                             bundleID: String,
                             resolved: inout [String: AXUIElement]) -> Window? {
         guard let frame = copyFrame(element) else { return nil }
+        // Only standard windows are tileable. Menu bar extras, popovers, and
+        // panels publish other subroles and have no business being moved; the
+        // attribute is absent on some apps, which is why it is read as optional.
+        if let subrole = copyString(element, kAXSubroleAttribute as CFString),
+           subrole != (kAXStandardWindowSubrole as String) {
+            logger.debug("Skipping a \(subrole) in \(appName): not a standard window")
+            return nil
+        }
         // Untitled windows are legitimate (many apps expose nil titles); tile
         // them on frame alone rather than dropping them silently.
         let title = copyString(element, kAXTitleAttribute as CFString) ?? ""

@@ -22,7 +22,7 @@ struct ConfigLoaderTests {
     @Test func defaultsWhenSectionMissing() throws {
         let config = try loader.parse(text: "")
         #expect(config.general.gap == 8)
-        #expect(config.general.defaultLayout == .bsp)
+        #expect(config.general.defaultLayout == .tree)
     }
 
     @Test func parsesHotkeys() throws {

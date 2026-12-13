@@ -13,6 +13,8 @@ guard !line.isEmpty else {
     usage: mist <command>
 
       focus left|right|up|down
+      split
+      resize left|right|up|down [points]
       float toggle
       workspace focus <id>
       workspace move <id>
