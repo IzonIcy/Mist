@@ -4,13 +4,9 @@ import Carbon.HIToolbox
 /// A physical key (keycode) combined with modifiers.
 ///
 /// `keyCode` is a Carbon virtual key code so it round-trips directly with the
-/// Carbon event tap / `CGEvent` machinery used to actually catch keys. Storing
-/// the code (not a character) is deliberate: it makes the mapping
-/// layout-independent at the cost of having to translate for display later.
+/// Carbon event tap. Storing the code makes the mapping layout-independent.
 public struct Hotkey: Equatable, Hashable, Sendable {
-    /// Carbon virtual key code (see `kVK_*` constants).
     public let keyCode: UInt16
-    /// Modifier flags currently held.
     public var modifiers: ModifierMask
 
     public init(keyCode: UInt16, modifiers: ModifierMask = []) {
@@ -18,7 +14,7 @@ public struct Hotkey: Equatable, Hashable, Sendable {
         self.modifiers = modifiers
     }
 
-    /// User-readable rendering for logs/diagnostics, e.g. "⌘+8".
+    /// User-readable rendering for logs, e.g. "⌘+8".
     public var description: String {
         var parts: [String] = []
         if modifiers.contains(.command) { parts.append("⌘") }
@@ -46,11 +42,8 @@ public struct ModifierMask: OptionSet, Hashable, Sendable {
 
 /// A named, configured binding: which key triggers which command.
 public struct HotkeyConfiguration: Equatable, Sendable {
-    /// Stable name used in logs and the settings UI (e.g. `"focus_left"`).
     public var name: String
-    /// The key combination.
     public var key: Hotkey
-    /// The command/action this binding triggers (a `Command` identifier).
     public var action: String
 
     public init(name: String, key: Hotkey, action: String) {
@@ -61,38 +54,19 @@ public struct HotkeyConfiguration: Equatable, Sendable {
 }
 
 /// Owns the live hotkey bindings.
-///
-/// The `Action` type below is a wire term for "string identifier"; mapping that
-/// to a real closure happens at the app layer so this stays dependency-free.
-public protocol HotkeyManaging: AnyObject {
-    /// Replaces all bindings. Throws `MistError.hotkeyConflict` if two bindings
-    /// claim the same `Hotkey`.
-    func setBindings(_ bindings: [HotkeyConfiguration]) throws
-    /// Removes all bindings.
-    func clear()
-    /// Returns the action bound to the given key, if any.
-    func action(for key: Hotkey) -> String?
-}
-
-/// Default implementation backed by a concurrent dictionary of the bindings.
-///
-/// Only conflict detection is implemented here; wiring into a CGEvent tap is the
-/// app target's job (it owns the event loop). This keeps `MistCore` pure.
 public final class HotkeyManager {
     public init() {}
 
     private let lock = NSLock()
     private var map: [Hotkey: String] = [:]
-    private var names: [String: Hotkey] = [:]
-}
 
-extension HotkeyManager: HotkeyManaging {
+    /// Replaces all bindings. Throws `MistError.hotkeyConflict` if two
+    /// bindings claim the same `Hotkey`.
     public func setBindings(_ bindings: [HotkeyConfiguration]) throws {
-        // Reject conflicts before mutating anything.
         var byKey: [Hotkey: String] = [:]
         for binding in bindings {
             if let existing = byKey[binding.key] {
-                throw MistError.hotkeyConflict(key: describe(binding.key),
+                throw MistError.hotkeyConflict(key: binding.key.description,
                                                firstAction: existing,
                                                secondAction: binding.action)
             }
@@ -101,29 +75,13 @@ extension HotkeyManager: HotkeyManaging {
 
         lock.lock()
         defer { lock.unlock() }
-        self.map = byKey
-        // Use uniquingKeysWith to avoid trapping on duplicate binding names.
-        // If duplicates exist (shouldn't happen with validated config), keep the first.
-        self.names = Dictionary(
-            bindings.filter { $0.name.count > 0 }.map { ($0.name, $0.key) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        map = byKey
     }
 
-    public func clear() {
-        lock.lock()
-        defer { lock.unlock() }
-        map.removeAll()
-        names.removeAll()
-    }
-
+    /// Returns the action bound to the given key, if any.
     public func action(for key: Hotkey) -> String? {
         lock.lock()
         defer { lock.unlock() }
         return map[key]
-    }
-
-    private func describe(_ key: Hotkey) -> String {
-        key.description
     }
 }
