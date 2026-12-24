@@ -25,7 +25,7 @@ attributed to either one, so the shot was not taken.
 3. Open four ordinary windows: three Finder windows on different folders, and
    one TextEdit document. Leave them where the system puts them.
 4. Confirm Mist has tiled them. The four frames sit edge to edge with an 8pt
-   gap. Open the menu-bar item and confirm its first line reads `Accessibility
+   gap. Open the menu-bar item and confirm its first line reads `✅ Accessibility
    Permission: Granted`; that line is the only status the menu carries, and it
    is what proves the grant landed.
 5. Capture the whole display, not one window, so the layout is visible:

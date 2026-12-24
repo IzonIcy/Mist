@@ -4,7 +4,7 @@ A tiling window manager for macOS. Swift, SwiftPM, no third-party dependencies.
 
 ## Targets
 
-- `MistCore` holds all logic and imports no AppKit. Config parsing, layout, the engine, and the event bus live here, which makes them testable headlessly.
+- `MistCore` holds all logic. Config parsing, layout, the engine, and the event bus live here, which makes them testable headlessly. It imports AppKit only in `AccessibilityDiscovery`, for `NSWorkspace` app enumeration.
 - `Mist` is the menu-bar app. It owns the accessibility connection and applies the layout to real windows.
 - `MistCLI` is the `mist` command, a thin client over the app's unix socket. Its product is named `mist-cli` because a product literally named `mist` collides with `Mist` on a case-insensitive filesystem.
 
@@ -15,7 +15,7 @@ Keep new logic in `MistCore`. If it needs AppKit to run, it belongs in the app t
 ```sh
 swift build                 # debug build
 ./Scripts/build-app.sh      # assembles build/Mist.app
-swift test                  # needs a full Xcode install, not just Command Line Tools
+swift test                  # runs with Command Line Tools; a stale SwiftPM cache can break the test plugin
 ```
 
 ## Layout
@@ -23,13 +23,16 @@ swift test                  # needs a full Xcode install, not just Command Line 
 ```
 Sources/MistCore/Accessibility/  permission trust, AX scan
 Sources/MistCore/Configuration/  TOML parser, loader, mapper
+Sources/MistCore/Core/           AppCoordinator, EventBus, Logger, MistError
+Sources/MistCore/Displays/       display model, CG display-frame provider
 Sources/MistCore/Hotkeys/        hotkey model, parser, conflict manager
 Sources/MistCore/IPC/            command model, unix socket server and client
 Sources/MistCore/Tree/           the container tree and its frame math
-Sources/MistCore/LayoutEngine/   BSP, stack, horizontal, vertical, monocle, floating
+Sources/MistCore/LayoutEngine/   BSP, tree, stack, horizontal, vertical, monocle, floating
 Sources/MistCore/Presets/        preset model, parser, window planner
 Sources/MistCore/Rules/          rule model, conditions, actions
-Sources/MistCore/Workspaces/     workspace model, layout sharing
+Sources/MistCore/WindowManager/  window model, AX move/resize/focus, tiler, geometry
+Sources/MistCore/Workspaces/     workspace model, layout sharing, window parking
 Sources/Mist/                    app target
 Sources/MistCLI/                 the mist command
 Tests/MistCoreTests/

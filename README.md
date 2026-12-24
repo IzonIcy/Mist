@@ -39,7 +39,7 @@ mist query                      # print windows, their frames and workspaces as 
 mist reload                     # re-read the config file
 ```
 
-Every reply is one JSON object, so `mist query | jq` works. The exit code is 0 when the app answered `ok`, 1 when it refused (no neighbour to focus, no focused window), and 2 for a bad invocation. `MIST_SOCKET` overrides the socket path, which is what the tests use.
+Every reply is one JSON object, so `mist query | jq` works. The exit code is 0 when the app answered `ok`, 1 when it refused (no neighbour to focus, no focused window) or the command did not parse, and 2 when `mist` is called with no command. `MIST_SOCKET` overrides the socket path.
 
 ## What it does not do yet
 
@@ -91,10 +91,11 @@ Applying a preset rescans the running windows, tiles the ones it names, and writ
 
 ## Architecture
 
-Two targets in one Swift package:
+Three targets in one Swift package:
 
-- `MistCore` holds all logic and imports no AppKit. Config parsing, layout, the engine, and the event bus live here, which makes them testable headlessly.
+- `MistCore` holds all logic. Config parsing, layout, the engine, and the event bus live here, which makes them testable headlessly. It imports AppKit only in `AccessibilityDiscovery`, for `NSWorkspace` app enumeration.
 - `Mist` is the menu-bar app. It owns the accessibility connection and applies the computed layout to real windows.
+- `MistCLI` is the `mist` command, a thin client over the app's unix socket.
 
 Keep new logic in `MistCore`. If it needs AppKit to run, it belongs in the app target.
 
@@ -104,12 +105,15 @@ Sources/MistCore/Configuration/  TOML parser, config loader and mapper
 Sources/MistCore/Core/           AppCoordinator, EventBus, Logger, MistError
 Sources/MistCore/Displays/       Display model, CG display-frame provider
 Sources/MistCore/Hotkeys/        Hotkey model, parser, conflict manager
-Sources/MistCore/LayoutEngine/   BSP, stack, horizontal, vertical, monocle, floating
+Sources/MistCore/IPC/            command model, unix socket server and client
+Sources/MistCore/LayoutEngine/   BSP, tree, stack, horizontal, vertical, monocle, floating
 Sources/MistCore/Presets/        Preset model, parser, window planner
 Sources/MistCore/Rules/          Rule model, conditions, actions
+Sources/MistCore/Tree/           the container tree and its frame math
 Sources/MistCore/WindowManager/  Window model, AX move/resize/focus, tiler, geometry
-Sources/MistCore/Workspaces/     Workspace model, layout sharing
+Sources/MistCore/Workspaces/     Workspace model, layout sharing, window parking
 Sources/Mist/                    App target
+Sources/MistCLI/                 the mist command
 Tests/MistCoreTests/
 Support/mist.toml                Commented example config
 ```
@@ -125,7 +129,7 @@ swift build            # debug build
 ./Scripts/build-app.sh # assembles build/Mist.app, ad-hoc signed
 ```
 
-`swift test` needs a full Xcode install. The CLI-only toolchain lacks the testing backend in some builds.
+`swift test` uses the toolchain's testing plugin, so a stale SwiftPM cache can make it fail to load (see Status).
 
 ## Distribution
 
