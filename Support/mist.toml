@@ -14,7 +14,7 @@ gap = 8
 outer_gap = 16
 
 # Default layout for a new workspace.
-# One of: bsp | horizontal | vertical | stack | monocle | floating
+# One of: bsp | tree | horizontal | vertical | stack | monocle | floating
 layout = "tree"
 
 # `animate` and `animation` are rejected at load time. Mist writes each frame
