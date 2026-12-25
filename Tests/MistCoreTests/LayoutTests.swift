@@ -27,7 +27,6 @@ struct LayoutTests {
         let result = VerticalLayout().arrange(items: makeItems(2), in: baseRect, config: config)
         #expect(result.count == 2)
         let frames = Array(result.values)
-        #expect(frames[0].width == baseRect.width)
         #expect(abs(frames[0].width - baseRect.width) < 0.001)
         #expect(frames[0].intersects(frames[1]) == false)
     }
