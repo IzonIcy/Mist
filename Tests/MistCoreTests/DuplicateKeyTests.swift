@@ -33,18 +33,6 @@ import CoreGraphics
         #expect(result[LayoutItemID("a")] != nil)
     }
 
-    @Test func duplicateItemsKeepTheSameFrameEitherWay() {
-        // The surviving frame is the same regardless of which item wins, so the
-        // uniquing policy cannot be observed here.
-        let rect = CGRect(x: 0, y: 0, width: 800, height: 600)
-        let result = MonocleLayout().arrange(
-            items: [LayoutItem(id: LayoutItemID("a")), LayoutItem(id: LayoutItemID("a"))],
-            in: rect,
-            config: LayoutConfig(gap: 0, outerGap: 0)
-        )
-        #expect(result[LayoutItemID("a")] == insetRect(rect, by: 0).standardized)
-    }
-
     // MARK: the window store
 
     @Test func aTilerHandledDuplicateWindowIDsDoesNotTrap() {

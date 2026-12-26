@@ -56,8 +56,8 @@ struct ConfigLoaderTests {
         """)
         #expect(config.rules.count == 1)
         #expect(config.rules[0].name == "Float Safari")
-        let actions = config.rules[0].condition.matches(WindowSnapshot(appName: "Safari", title: "", bundleID: ""))
-        #expect(actions == true)
+        let matches = config.rules[0].condition.matches(WindowSnapshot(appName: "Safari", title: "", bundleID: ""))
+        #expect(matches == true)
     }
 
     @Test func fullDocument() throws {

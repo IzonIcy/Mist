@@ -3,6 +3,15 @@ import Foundation
 import CoreGraphics
 @testable import MistCore
 
+private func errorMessage(_ source: String) -> String? {
+    do {
+        _ = try ConfigLoader().parse(text: source)
+        return nil
+    } catch {
+        return String(describing: error)
+    }
+}
+
 /// Parsing, validation, and application of `[[preset]]` entries.
 struct PresetParsingTests {
 
@@ -158,15 +167,6 @@ struct PresetParsingTests {
         #expect(config.presets.map(\.name) == ["coding", "call"])
         #expect(config.hotkeyBindings.count == config.hotkeys.count + 2)
     }
-
-    private func errorMessage(_ source: String) -> String? {
-        do {
-            _ = try loader.parse(text: source)
-            return nil
-        } catch {
-            return String(describing: error)
-        }
-    }
 }
 
 /// The pure preset planner: a window snapshot in, frames and a missing-app
@@ -242,8 +242,6 @@ struct PresetApplyTests {
 /// recorded and ignored.
 struct ConfigRejectionTests {
 
-    private let loader = ConfigLoader()
-
     @Test func rejectsAlwaysOnTopAndQuotesTheValue() {
         let message = errorMessage("""
         [[rules]]
@@ -263,22 +261,11 @@ struct ConfigRejectionTests {
         """)
         #expect(message?.contains("always_on_top = false") == true)
     }
-
-    private func errorMessage(_ source: String) -> String? {
-        do {
-            _ = try loader.parse(text: source)
-            return nil
-        } catch {
-            return String(describing: error)
-        }
-    }
 }
 
 /// The animation settings are refused for the same reason always_on_top is:
 /// there is nothing behind them to drive.
 struct AnimationRejectionTests {
-
-    private let loader = ConfigLoader()
 
     @Test func rejectsAnimateAndQuotesTheValue() {
         let message = errorMessage("[general]\nanimate = true")
@@ -290,14 +277,5 @@ struct AnimationRejectionTests {
         let message = errorMessage("[general]\nanimation = \"spring\"")
         #expect(message?.contains("animation = \"spring\"") == true)
         #expect(message?.contains("unsupported") == true)
-    }
-
-    private func errorMessage(_ source: String) -> String? {
-        do {
-            _ = try loader.parse(text: source)
-            return nil
-        } catch {
-            return String(describing: error)
-        }
     }
 }
