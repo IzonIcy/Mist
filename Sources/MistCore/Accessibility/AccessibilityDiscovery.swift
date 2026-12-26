@@ -68,7 +68,7 @@ public final class AccessibilityWindowDiscovery: @unchecked Sendable, WindowElem
         // behind (the old append-only map grew without bound).
         var resolved: [String: AXUIElement] = [:]
         for app in apps {
-            guard app.activationPolicy != .prohibited, let appElement = AXUIElementCreateApplication(app.processIdentifier) as AXUIElement? else {
+            guard app.activationPolicy == .regular, let appElement = AXUIElementCreateApplication(app.processIdentifier) as AXUIElement? else {
                 continue
             }
             // Bound how long a hung app can block this scan instead of
